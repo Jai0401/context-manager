@@ -1,13 +1,12 @@
 """
 Agentic Memory Manager - FastAPI Backend
 A smart memory system with a separate Memory Manager agent that provides relevant context to main agents.
+Multi-LLM support: OpenAI, Anthropic, Groq, Ollama, LM Studio, MiniMax, DeepSeek, Custom
 """
 
 import os
 import json
-import asyncio
-from typing import Optional, List, Dict, Any
-from contextlib import asynccontextmanager
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,63 +14,46 @@ from pydantic import BaseModel
 
 from database import (
     init_db, store_memory, get_memory, query_memories,
-    get_all_memories, get_memory_stats, delete_all_memories, get_db_context
+    get_all_memories, get_memory_stats, delete_all_memories
 )
 from embeddings import MemoryEmbeddings
 from memory_manager import MemoryManagerAgent
 from seed_data import get_seed_memories
+import config
 
-# Initialize database path
+# Database
 DB_PATH = "/data/.openclaw/workspace/projects/agentic-memory/memory.db"
 
 # Global instances
 embeddings_service: Optional[MemoryEmbeddings] = None
 memory_agent: Optional[MemoryManagerAgent] = None
 
+# Startup
+init_db()
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Startup and shutdown handler."""
+def create_agent():
     global embeddings_service, memory_agent
-    
-    # Startup
-    init_db()
     embeddings_service = MemoryEmbeddings(DB_PATH)
     memory_agent = MemoryManagerAgent(DB_PATH, embeddings_service)
-    
-    yield
-    
-    # Shutdown
-    pass
 
+create_agent()
 
-app = FastAPI(
-    title="Agentic Memory Manager",
-    description="Smart memory system with Memory Manager agent for AI context augmentation",
-    version="1.0.0",
-    lifespan=lifespan
-)
+app = FastAPI(title="Agentic Memory Manager", version="1.0.0")
 
-# CORS for local development
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
-# --- Request/Response Models ---
+# --- Models ---
 
 class StoreMemoryRequest(BaseModel):
-    type: str  # SHORT_TERM, LONG_TERM, SYSTEM
+    type: str
     content: str
-    tags: List[str] = []
-    embedding: Optional[str] = None
+    tags: list[str] = []
 
-class StoreMemoryResponse(BaseModel):
-    id: str
-    created: bool
+class QueryRequest(BaseModel):
+    query: str
+    limit: int = 10
+    memory_type: Optional[str] = None
 
 class AugmentRequest(BaseModel):
     task: str
@@ -79,141 +61,114 @@ class AugmentRequest(BaseModel):
     agent_attempts: str = ""
     context_limit: int = 2000
 
-class AugmentResponse(BaseModel):
-    gap_analysis: List[str]
-    relevant_fragments: List[Dict[str, Any]]
-    compressed_context: str
+class LLMConfigRequest(BaseModel):
+    provider: str
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
+    model: str
 
-class QueryRequest(BaseModel):
-    query: str
-    limit: int = 10
-    memory_type: Optional[str] = None
-
-
-# --- API Endpoints ---
+# --- Endpoints ---
 
 @app.get("/")
 async def root():
-    """Health check endpoint."""
-    return {
-        "status": "running",
-        "service": "Agentic Memory Manager",
-        "version": "1.0.0"
-    }
+    return {"status": "running", "service": "Agentic Memory Manager", "version": "1.0.0"}
 
 @app.get("/memory/stats")
 async def get_stats():
-    """Get memory counts by type."""
     stats = get_memory_stats()
-    total = sum(stats.values())
-    return {
-        "short_term": stats.get("SHORT_TERM", 0),
-        "long_term": stats.get("LONG_TERM", 0),
-        "system": stats.get("SYSTEM", 0),
-        "total": total
-    }
+    return {k: stats.get(k, 0) for k in ["short_term", "long_term", "system"]} | {"total": sum(stats.values())}
 
-@app.post("/memory/store", response_model=StoreMemoryResponse)
+@app.post("/memory/store")
 async def store(req: StoreMemoryRequest):
-    """Store a new memory fragment."""
     if req.type not in ["SHORT_TERM", "LONG_TERM", "SYSTEM"]:
-        raise HTTPException(status_code=400, detail="Invalid memory type")
+        raise HTTPException(400, "Invalid type")
     
-    # Convert embedding string to bytes if provided
-    emb_bytes = None
-    if req.embedding:
-        emb_bytes = req.embedding.encode()
-    
-    memory_id = store_memory(req.type, req.content, req.tags, emb_bytes)
-    
-    # Update embeddings index
+    memory_id = store_memory(req.type, req.content, req.tags)
     embeddings_service.add_memory(memory_id, req.content)
-    
-    return StoreMemoryResponse(id=memory_id, created=True)
+    return {"id": memory_id, "created": True}
 
 @app.get("/memory/query")
 async def query(query: str, limit: int = 10, memory_type: Optional[str] = None):
-    """Query memories by semantic similarity."""
     results = query_memories(query, limit, memory_type)
-    
-    formatted = []
-    for mem in results:
-        formatted.append({
-            "id": mem['id'],
-            "type": mem['type'],
-            "content": mem['content'],
-            "tags": mem.get('tags', ''),
-            "score": mem.get('relevance_score', 0),
-            "access_count": mem.get('access_count', 0)
-        })
-    
-    return {"results": formatted, "count": len(formatted)}
+    return {"results": results, "count": len(results)}
 
 @app.get("/memory/browse")
 async def browse(memory_type: Optional[str] = None):
-    """Browse all memories, optionally filtered by type."""
     memories = get_all_memories(memory_type)
-    
-    formatted = []
-    for mem in memories:
-        tags_list = mem.get('tags', '').split(',') if mem.get('tags') else []
-        formatted.append({
-            "id": mem['id'],
-            "type": mem['type'],
-            "content": mem['content'][:200] + "..." if len(mem['content']) > 200 else mem['content'],
-            "full_content": mem['content'],
-            "tags": tags_list,
-            "created_at": mem.get('created_at', ''),
-            "access_count": mem.get('access_count', 0)
-        })
-    
-    return {"memories": formatted, "count": len(formatted)}
+    return {
+        "memories": [{
+            "id": m['id'], "type": m['type'],
+            "content": m['content'][:200] + "..." if len(m['content']) > 200 else m['content'],
+            "full_content": m['content'],
+            "tags": m.get('tags', '').split(',') if m.get('tags') else [],
+            "created_at": m.get('created_at', ''),
+            "access_count": m.get('access_count', 0)
+        } for m in memories],
+        "count": len(memories)
+    }
 
-@app.post("/memory/augment", response_model=AugmentResponse)
+@app.post("/memory/augment")
 async def augment(req: AugmentRequest):
-    """
-    Main Memory Manager endpoint.
-    Takes task + error + attempts, returns gap analysis + relevant context.
-    """
-    result = await memory_agent.augment(
-        task=req.task,
-        error_message=req.error_message,
-        agent_attempts=req.agent_attempts,
-        context_limit=req.context_limit
-    )
-    
-    return AugmentResponse(**result)
+    result = await memory_agent.augment(req.task, req.error_message, req.agent_attempts, req.context_limit)
+    return result
 
 @app.post("/memory/seed")
 async def seed():
-    """Populate database with demo seed data."""
     seeds = get_seed_memories()
-    seeded = 0
-    
     for seed in seeds:
-        memory_id = store_memory(
-            type=seed["type"],
-            content=seed["content"],
-            tags=seed["tags"]
-        )
+        memory_id = store_memory(seed["type"], seed["content"], seed["tags"])
         embeddings_service.add_memory(memory_id, seed["content"])
-        seeded += 1
-    
-    return {"seeded": seeded, "message": f"Seeded {seeded} memories"}
+    return {"seeded": len(seeds)}
 
 @app.post("/memory/clear")
 async def clear():
-    """Clear all memories (reset)."""
     delete_all_memories()
-    # Rebuild empty index
-    global embeddings_service, memory_agent
-    embeddings_service = MemoryEmbeddings(DB_PATH)
-    memory_agent = MemoryManagerAgent(DB_PATH, embeddings_service)
-    
-    return {"cleared": True, "message": "All memories cleared"}
+    create_agent()
+    return {"cleared": True}
 
+# LLM Management Endpoints
+
+@app.get("/llm/providers")
+async def list_providers():
+    """List all available LLM providers from environment."""
+    configs = config.get_llm_configs_from_env()
+    available = [c["provider"] for c in configs]
+    
+    all_providers = []
+    for provider_id, defaults in config.PROVIDER_DEFAULTS.items():
+        all_providers.append({
+            "id": provider_id,
+            "name": defaults["name"],
+            "available": provider_id in available,
+            "default_model": defaults["default_model"],
+            "base_url": defaults["base_url"],
+        })
+    
+    return {"providers": all_providers, "available": available}
+
+@app.post("/llm/configure")
+async def configure_llm(req: LLMConfigRequest):
+    """Configure a custom LLM provider."""
+    from llm_client import LLMClient
+    
+    defaults = config.PROVIDER_DEFAULTS.get(req.provider, {})
+    
+    llm = LLMClient(
+        provider=req.provider,
+        api_key=req.api_key,
+        base_url=req.base_url or defaults.get("base_url", ""),
+        model=req.model,
+    )
+    
+    # Test the connection
+    try:
+        test = await llm.complete("Hello", system=None, temperature=0.1)
+        memory_agent.llm = llm
+        memory_agent.use_llm = True
+        return {"success": True, "message": f"Connected to {req.provider}", "test_response": test[:100]}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.getenv("PORT", "8000"))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8090")))

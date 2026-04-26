@@ -1,69 +1,192 @@
-# Context Manager
+# context_manager
 
-**Agentic Memory Manager** — A smart memory system that provides relevant context to AI agents when they encounter errors or get stuck.
+**Memory augmentation SDK for AI agents** — detect knowledge gaps, retrieve relevant context, and synthesize actionable guidance in 3 lines of code.
 
-## What It Does
+```
+pip install context-manager
+```
 
-When your AI coding assistant fails at a task, Context Manager:
-1. **Detects knowledge gaps** — figures out what the agent doesn't know
-2. **Searches memory** — finds relevant past experiences and lessons
-3. **Provides actionable context** — gives the agent what it needs to succeed
+```python
+from context_manager import ContextManager
 
-## Live Demo
-
-- **Frontend**: https://jaimingodhani.me/context-manager/ (GitHub Pages)
-- **Backend**: Run locally with `python main.py` on port 8090
+cm = ContextManager()
+result = cm.augment(
+    task="Build a React login form",
+    error="TypeError: map undefined",
+    attempts="users.map()",
+)
+print(result.gaps)     # ['Initialize arrays with default empty values...', ...]
+print(result.context)  # Synthesized context with gap hints and relevant memories
+```
 
 ## Features
 
-- **Multi-LLM Support**: Works with OpenAI, Anthropic, Groq, Ollama, LM Studio, MiniMax, DeepSeek, or any OpenAI-compatible API
-- **Semantic Memory Search**: TF-IDF powered retrieval across SHORT_TERM, LONG_TERM, and SYSTEM memories
-- **Intelligent Gap Detection**: Uses LLM to identify what knowledge is missing (with rule-based fallback)
-- **Context Compression**: Synthesizes relevant memories into focused, actionable suggestions
-- **Auto-Seeding**: Pre-populated with demo memories covering FastAPI, React, System Design
+- **Gap Detection** — identifies what knowledge is missing from the agent's context (LLM-powered or rule-based fallback)
+- **Semantic Search** — TF-IDF embeddings index all memories for relevance-ranked retrieval
+- **Context Compression** — synthesizes relevant memories into focused, actionable guidance
+- **Multi-LLM Support** — auto-detects OpenAI, Anthropic, Groq, Ollama, LM Studio, MiniMax, DeepSeek from env vars
+- **No Server Required** — runs in-process alongside your agent
+- **Persistent or Ephemeral** — SQLite for persistence, or in-memory for short-lived agents
 
 ## Quick Start
 
-```bash
-git clone https://github.com/Jai0401/context-manager.git
-cd context-manager
-pip install -r requirements.txt
-export MINIMAX_API_KEY="your-key"  # optional, falls back to rule-based
-python main.py
-```
-
-Server starts at `http://localhost:8090`
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/` | Health check |
-| `GET` | `/memory/stats` | Memory counts by type |
-| `POST` | `/memory/augment` | **Main endpoint** — get context for a task/error |
-| `GET` | `/memory/browse` | List all memories |
-| `POST` | `/memory/store` | Add a new memory |
-| `GET` | `/llm/providers` | List available LLM providers |
-| `POST` | `/llm/configure` | Configure a custom LLM |
-
-## Example Usage
+### Installation
 
 ```bash
-curl -X POST http://localhost:8090/memory/augment \
-  -H "Content-Type: application/json" \
-  -d '{
-    "task": "Write FastAPI endpoint with PostgreSQL",
-    "error_message": "psycopg2.OperationalError: connection refused",
-    "agent_attempts": "Used create_engine with postgresql://user:pass@localhost/mydb"
-  }'
+pip install context-manager
 ```
 
-## Memory Types
+### 3-Line Integration
 
-- **SHORT_TERM**: Recent, session-specific context (UI state, current work)
-- **LONG_TERM**: Persistent lessons, completed projects, patterns learned
-- **SYSTEM**: Agent preferences, tool knowledge, configuration
+```python
+from context_manager import ContextManager
 
-## Tech Stack
+cm = ContextManager()  # Uses SQLite at ~/.context_manager/memory.db
+```
 
-FastAPI + SQLite + TF-IDF (scikit-learn) + LLM augmentation
+### Store a Memory
+
+```python
+cm.add_memory(
+    "SQLAlchemy async sessions require await session.commit()",
+    memory_type="LONG_TERM",
+    tags=["sqlalchemy", "async", "database"],
+)
+```
+
+### Augment an Agent
+
+```python
+result = await cm.augment(
+    task="Build a FastAPI endpoint with database access",
+    error="AsyncSession has no attribute 'commit'",
+    attempts="session.commit()",  # sync commit on async session
+)
+print(result.gaps)           # list of detected knowledge gaps
+print(result.context)        # synthesized context with hints
+print(result.relevant_memories)  # top-ranked memories
+print(result.llm_used)       # True if LLM was used
+```
+
+### Semantic Query
+
+```python
+results = cm.query("SQLAlchemy async sessions", limit=5)
+for mem in results:
+    print(mem["content"])
+```
+
+### Stats & Management
+
+```python
+cm.stats()       # {'SHORT_TERM': 2, 'LONG_TERM': 8, 'SYSTEM': 3, 'total': 13}
+cm.seed_demo_data()  # populate with 13 demo memories
+cm.clear()          # reset all memories
+```
+
+## Storage Options
+
+**SQLite (default)** — persists to `~/.context_manager/memory.db`:
+```python
+cm = ContextManager()  # Uses SQLite
+cm = ContextManager(db_path="/path/to/custom.db")
+```
+
+**In-memory (ephemeral agents)**:
+```python
+from context_manager import MemoryStorage
+cm = ContextManager(storage=MemoryStorage())
+```
+
+## LLM Providers
+
+Set any of these environment variables — the first available one is auto-selected:
+
+| Provider | Environment Variable |
+|----------|---------------------|
+| OpenAI | `OPENAI_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Groq | `GROQ_API_KEY` |
+| Ollama | `OLLAMA_BASE_URL` |
+| LM Studio | `LM_STUDIO_BASE_URL` |
+| MiniMax | `MINIMAX_API_KEY` |
+| DeepSeek | `DEEPSEEK_API_KEY` |
+
+Specify a provider explicitly:
+```python
+cm = ContextManager(llm_provider="openai")
+```
+
+If no LLM is available, gap detection falls back to a rule-based system with 50+ keyword patterns.
+
+## API Reference
+
+### `ContextManager`
+
+```python
+class ContextManager:
+    def __init__(
+        self,
+        storage: Optional[StorageBackend] = None,  # default: SQLiteStorage
+        llm_provider: Optional[str] = None,       # auto-detect from env
+        db_path: Optional[str] = None,            # default: ~/.context_manager/memory.db
+    )
+
+    def add_memory(self, content: str, memory_type: str = "LONG_TERM", tags: List[str] = []) -> str:
+        """Store a memory. Returns memory ID."""
+
+    async def augment(self, task: str, error_message: str, agent_attempts: str = "", context_limit: int = 2000) -> GapResult:
+        """Main augmentation pipeline."""
+
+    def query(self, query: str, limit: int = 10) -> List[Dict]:
+        """Semantic search across all memories."""
+
+    def stats(self) -> Dict[str, int]:
+        """Memory counts by type."""
+
+    def seed_demo_data(self) -> int:
+        """Add 13 demo memories. Returns count."""
+
+    def clear(self) -> None:
+        """Delete all memories."""
+```
+
+### `GapResult`
+
+```python
+@dataclass
+class GapResult:
+    gaps: List[str]           # detected knowledge gaps
+    relevant_memories: List[Dict]  # top-ranked memories with scores
+    context: str              # synthesized context string
+    llm_used: bool            # True if LLM was used
+    total_found: int          # total memories found
+```
+
+### `MemoryTypes`
+
+- `SHORT_TERM` — current session context
+- `LONG_TERM` — persistent lessons and past projects
+- `SYSTEM` — agent capabilities and error handling patterns
+
+## Architecture
+
+```
+context_manager/
+├── core.py           # ContextManager public API
+├── seed_data.py      # 13 demo memories
+├── storage/          # Storage backends
+│   ├── sqlite_storage.py   # SQLite (default, persistent)
+│   └── memory_storage.py   # In-memory (ephemeral)
+├── embeddings/       # Semantic search
+│   └── tfidf.py      # TF-IDF via scikit-learn
+├── llm/              # LLM integration
+│   ├── config.py     # Env var detection for 8 providers
+│   └── client.py      # Unified multi-provider client
+└── memory/           # Core logic
+    └── manager.py    # Gap detection, scoring, compression
+```
+
+## License
+
+MIT

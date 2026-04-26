@@ -9,6 +9,11 @@ When your AI coding assistant fails at a task, Context Manager:
 2. **Searches memory** — finds relevant past experiences and lessons
 3. **Provides actionable context** — gives the agent what it needs to succeed
 
+## Live Demo
+
+- **Frontend**: https://jaimingodhani.me/context-manager/ (GitHub Pages)
+- **Backend**: Run locally with `python main.py` on port 8090
+
 ## Features
 
 - **Multi-LLM Support**: Works with OpenAI, Anthropic, Groq, Ollama, LM Studio, MiniMax, DeepSeek, or any OpenAI-compatible API
@@ -20,13 +25,10 @@ When your AI coding assistant fails at a task, Context Manager:
 ## Quick Start
 
 ```bash
-# Install dependencies
+git clone https://github.com/Jai0401/context-manager.git
+cd context-manager
 pip install -r requirements.txt
-
-# Configure your LLM (optional — falls back to rule-based if not set)
-export MINIMAX_API_KEY="your-key"
-
-# Run the server
+export MINIMAX_API_KEY="your-key"  # optional, falls back to rule-based
 python main.py
 ```
 
@@ -65,8 +67,3 @@ curl -X POST http://localhost:8090/memory/augment \
 ## Tech Stack
 
 FastAPI + SQLite + TF-IDF (scikit-learn) + LLM augmentation
-
-## GitHub Pages
-
-Frontend demo: https://jaimingodhani.me/context-manager/
-

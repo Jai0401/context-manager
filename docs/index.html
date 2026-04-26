@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Context Manager</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f1a; color: #e0e0e0; min-height: 100vh; }
+        .container { max-width: 800px; margin: 0 auto; padding: 40px 20px; }
+        h1 { font-size: 2rem; color: #6366f1; margin-bottom: 8px; }
+        .subtitle { color: #888; margin-bottom: 40px; }
+        .card { background: #1a1a2e; border-radius: 12px; padding: 24px; margin-bottom: 16px; border: 1px solid #2a2a4a; }
+        .card h3 { color: #a5b4fc; margin-bottom: 12px; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; }
+        textarea, input { width: 100%; background: #0f0f1a; border: 1px solid #2a2a4a; border-radius: 8px; padding: 12px; color: #e0e0e0; font-family: inherit; font-size: 14px; }
+        textarea { height: 80px; resize: vertical; margin-bottom: 12px; }
+        input { height: 40px; margin-bottom: 12px; }
+        button { background: #6366f1; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; }
+        button:hover { background: #5558e3; }
+        button:disabled { background: #444; cursor: not-allowed; }
+        .result { background: #0f0f1a; border-radius: 8px; padding: 16px; margin-top: 16px; white-space: pre-wrap; font-size: 13px; line-height: 1.6; max-height: 500px; overflow-y: auto; }
+        .tag { display: inline-block; background: #2a2a4a; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin: 2px; }
+        .stats { display: flex; gap: 16px; margin-bottom: 24px; }
+        .stat { background: #1a1a2e; padding: 16px 24px; border-radius: 8px; text-align: center; border: 1px solid #2a2a4a; }
+        .stat-value { font-size: 1.5rem; font-weight: bold; color: #6366f1; }
+        .stat-label { font-size: 0.75rem; color: #888; text-transform: uppercase; }
+        .error { color: #f87171; margin-top: 8px; }
+        .success { color: #4ade80; margin-top: 8px; }
+        pre { background: #0f0f1a; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧠 Context Manager</h1>
+        <p class="subtitle">Agentic Memory Manager — gives your AI coding assistant the context it needs</p>
+        
+        <div class="stats" id="stats">
+            <div class="stat"><div class="stat-value" id="short-term">—</div><div class="stat-label">Short Term</div></div>
+            <div class="stat"><div class="stat-value" id="long-term">—</div><div class="stat-label">Long Term</div></div>
+            <div class="stat"><div class="stat-value" id="system">—</div><div class="stat-label">System</div></div>
+            <div class="stat"><div class="stat-value" id="total">—</div><div class="stat-label">Total</div></div>
+        </div>
+        
+        <div class="card">
+            <h3>🔍 Test the Memory System</h3>
+            <textarea id="task" placeholder="Task (e.g., Build a React dashboard)">Build React dashboard with user cards</textarea>
+            <textarea id="error" placeholder="Error message (e.g., TypeError: Cannot read property map of undefined)">TypeError: Cannot read property map of undefined</textarea>
+            <input id="attempts" placeholder="What the agent tried (optional)" value="users.map() called but users is undefined">
+            <button onclick="runTest()" id="run-btn">Run Augment</button>
+            <div id="status"></div>
+            <div id="result" class="result" style="display:none"></div>
+        </div>
+        
+        <div class="card">
+            <h3>📊 API Stats</h3>
+            <button onclick="loadStats()" style="margin-bottom:12px">Refresh Stats</button>
+            <pre id="api-stats">Click refresh to load...</pre>
+        </div>
+        
+        <div class="card">
+            <h3>💡 How It Works</h3>
+            <pre style="color:#aaa;font-size:12px">1. You describe a task + error + what the agent tried
+2. Context Manager detects KNOWLEDGE GAPS (via LLM or fallback rules)
+3. It searches memories for relevant past experiences
+4. Returns gap analysis + relevant context + suggested fixes
+
+This helps AI agents avoid repeating the same mistakes.</pre>
+        </div>
+    </div>
+    
+    <script>
+        const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' 
+            ? 'http://localhost:8090' : '';
+        
+        async function loadStats() {
+            try {
+                const r = await fetch(API_BASE + '/memory/stats');
+                const d = await r.json();
+                document.getElementById('short-term').textContent = d.short_term;
+                document.getElementById('long-term').textContent = d.long_term;
+                document.getElementById('system').textContent = d.system;
+                document.getElementById('total').textContent = d.total;
+                document.getElementById('api-stats').textContent = JSON.stringify(d, null, 2);
+            } catch(e) { document.getElementById('api-stats').textContent = 'Error: ' + e.message + '\n\nMake sure the backend is running:\npython main.py'; }
+        }
+        
+        async function runTest() {
+            const btn = document.getElementById('run-btn');
+            const status = document.getElementById('status');
+            const result = document.getElementById('result');
+            btn.disabled = true;
+            status.innerHTML = '⏳ Running...';
+            status.className = '';
+            
+            try {
+                const resp = await fetch(API_BASE + '/memory/augment', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        task: document.getElementById('task').value,
+                        error_message: document.getElementById('error').value,
+                        agent_attempts: document.getElementById('attempts').value
+                    })
+                });
+                const data = await resp.json();
+                result.style.display = 'block';
+                result.innerHTML = '<b>Gap Analysis:</b>\n' + (data.gap_analysis || []).map(g => '• ' + g).join('\n') + 
+                    '\n\n<b>Relevant Memories:</b>\n' + (data.relevant_fragments || []).map(m => '[' + m.type + '] ' + m.content.substring(0, 100)).join('\n') +
+                    '\n\n<b>Compressed Context:</b>\n' + data.compressed_context +
+                    '\n\n<b>LLM Used:</b> ' + data.llm_used +
+                    '\n<b>Memories Found:</b> ' + data.total_memories_found;
+                status.innerHTML = '✅ Done — LLM: ' + data.llm_used + ' | Memories: ' + data.total_memories_found;
+                status.className = 'success';
+            } catch(e) {
+                status.innerHTML = '❌ Error: ' + e.message;
+                status.className = 'error';
+            }
+            btn.disabled = false;
+        }
+        
+        loadStats();
+    </script>
+</body>
+</html>

@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agentic Memory Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bg: '#0f0f1a',
+                        surface: '#1a1a2e',
+                        border: '#2d2d44',
+                        primary: '#6366f1',
+                        success: '#22c55e',
+                        warning: '#f59e0b',
+                        danger: '#ef4444',
+                        text: '#e2e8f0',
+                        muted: '#64748b'
+                    },
+                    fontFamily: {
+                        mono: ['JetBrains Mono', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { font-family: 'JetBrains Mono', monospace; }
+        body { background: #0f0f1a; }
+        
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 10px rgba(99, 102, 241, 0.3); }
+            50% { box-shadow: 0 0 25px rgba(99, 102, 241, 0.6); }
+        }
+        .pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
+        
+        @keyframes slide-in {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .slide-in { animation: slide-in 0.3s ease-out; }
+        
+        @keyframes fade-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .fade-in { animation: fade-in 0.4s ease-out; }
+        
+        .relevance-bar { transition: width 0.5s ease-out; }
+        
+        .memory-card:hover { border-color: #6366f1; }
+        
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1a1a2e; }
+        ::-webkit-scrollbar-thumb { background: #2d2d44; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3d3d54; }
+    </style>
+</head>
+<body class="min-h-screen text-text">
+    <!-- Header -->
+    <header class="bg-surface border-b border-border px-6 py-4">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-primary rounded-lg flex items-center justify-center">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-text">Agentic Memory Manager</h1>
+                    <p class="text-sm text-muted">Smart context augmentation for AI agents</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <div id="stats" class="flex gap-4 text-sm">
+                    <span class="px-3 py-1 bg-bg rounded border border-border">
+                        <span class="text-muted">Total:</span>
+                        <span id="total-count" class="text-primary font-bold">0</span>
+                    </span>
+                </div>
+                <button onclick="clearAllMemories()" class="px-4 py-2 bg-danger/20 text-danger border border-danger/30 rounded hover:bg-danger/30 transition">
+                    Clear All
+                </button>
+                <button onclick="seedData()" class="px-4 py-2 bg-primary/20 text-primary border border-primary/30 rounded hover:bg-primary/30 transition">
+                    Seed Demo
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto p-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Main Agent Panel -->
+            <div class="bg-surface border border-border rounded-xl overflow-hidden">
+                <div class="px-5 py-4 border-b border-border bg-bg/50">
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 bg-success rounded-full"></div>
+                        <h2 class="font-semibold text-text">Main Agent</h2>
+                    </div>
+                </div>
+                <div class="p-5 space-y-5">
+                    <!-- Task Input -->
+                    <div>
+                        <label class="block text-sm text-muted mb-2">Current Task</label>
+                        <textarea id="task-input" rows="3" class="w-full bg-bg border border-border rounded-lg p-3 text-sm text-text focus:border-primary focus:outline-none resize-none" placeholder="What is the main agent trying to do?">Build a REST API with FastAPI that includes authentication using JWT tokens</textarea>
+                    </div>
+
+                    <!-- Simulate Error Button -->
+                    <button onclick="simulateError()" class="w-full py-3 bg-danger/20 text-danger border border-danger/30 rounded-lg font-medium hover:bg-danger/30 transition flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                        Simulate Error & Get Help
+                    </button>
+
+                    <!-- Error Display -->
+                    <div id="error-section" class="hidden">
+                        <label class="block text-sm text-muted mb-2">Error Encountered</label>
+                        <div class="bg-danger/10 border border-danger/30 rounded-lg p-4 font-mono text-sm">
+                            <div class="flex items-start gap-2">
+                                <svg class="w-5 h-5 text-danger mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                                <div id="error-content"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Agent Attempts -->
+                    <div>
+                        <label class="block text-sm text-muted mb-2">What the Agent Tried</label>
+                        <textarea id="attempts-input" rows="2" class="w-full bg-bg border border-border rounded-lg p-3 text-sm text-text focus:border-primary focus:outline-none resize-none" placeholder="Steps already attempted...">1. Restarted the server
+2. Checked import statements
+3. Verified database connection</textarea>
+                    </div>
+
+                    <!-- Resumed Response -->
+                    <div id="response-section" class="hidden fade-in">
+                        <label class="block text-sm text-success mb-2">✓ Agent Resumed with Memory Context</label>
+                        <div class="bg-success/10 border border-success/30 rounded-lg p-4 text-sm max-h-64 overflow-y-auto">
+                            <pre id="response-content" class="whitespace-pre-wrap text-text font-mono"></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Memory Manager Panel -->
+            <div class="bg-surface border border-border rounded-xl overflow-hidden">
+                <div class="px-5 py-4 border-b border-border bg-bg/50">
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 bg-warning rounded-full pulse-glow"></div>
+                        <h2 class="font-semibold text-text">Memory Manager Agent</h2>
+                    </div>
+                </div>
+                <div class="p-5 space-y-5">
+                    <!-- Gap Analysis -->
+                    <div id="gap-section" class="hidden">
+                        <label class="block text-sm text-warning mb-2">🔍 Gap Analysis - What's Missing</label>
+                        <div class="bg-warning/10 border border-warning/30 rounded-lg p-4">
+                            <ul id="gap-list" class="space-y-2 text-sm"></ul>
+                        </div>
+                    </div>
+
+                    <!-- Memory Fragments -->
+                    <div id="fragments-section" class="hidden">
+                        <label class="block text-sm text-primary mb-2">📚 Relevant Memory Fragments</label>
+                        <div id="fragments-list" class="space-y-3 max-h-72 overflow-y-auto"></div>
+                    </div>
+
+                    <!-- Compressed Context -->
+                    <div id="context-section" class="hidden">
+                        <label class="block text-sm text-success mb-2">📦 Compressed Context to Feed Agent</label>
+                        <div class="bg-bg border border-border rounded-lg p-4 text-sm max-h-64 overflow-y-auto">
+                            <pre id="context-content" class="whitespace-pre-wrap text-text font-mono"></pre>
+                        </div>
+                    </div>
+
+                    <!-- Loading State -->
+                    <div id="loading-section" class="hidden text-center py-8">
+                        <div class="inline-flex items-center gap-3 px-6 py-4 bg-primary/10 border border-primary/30 rounded-lg">
+                            <svg class="w-5 h-5 animate-spin text-primary" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span class="text-primary font-medium">Memory Manager is analyzing...</span>
+                        </div>
+                    </div>
+
+                    <!-- Empty State -->
+                    <div id="empty-state" class="text-center py-12 text-muted">
+                        <svg class="w-16 h-16 mx-auto mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                        </svg>
+                        <p>Click "Simulate Error" to see the Memory Manager in action</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Memory Browser -->
+        <div class="mt-6 bg-surface border border-border rounded-xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-border bg-bg/50 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+                    </svg>
+                    <h2 class="font-semibold text-text">Memory Browser</h2>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="browseMemories('all')" class="mem-tab px-4 py-2 text-sm rounded-lg transition" data-tab="all">All</button>
+                    <button onclick="browseMemories('SHORT_TERM')" class="mem-tab px-4 py-2 text-sm rounded-lg transition" data-tab="SHORT_TERM">Short Term</button>
+                    <button onclick="browseMemories('LONG_TERM')" class="mem-tab px-4 py-2 text-sm rounded-lg transition" data-tab="LONG_TERM">Long Term</button>
+                    <button onclick="browseMemories('SYSTEM')" class="mem-tab px-4 py-2 text-sm rounded-lg transition" data-tab="SYSTEM">System</button>
+                </div>
+            </div>
+            <div class="p-5">
+                <div id="memory-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                <div id="no-memories" class="text-center py-8 text-muted">
+                    <p>No memories stored. Click "Seed Demo" to populate sample data.</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const API_BASE = 'http://localhost:8000';
+        let currentTab = 'all';
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            updateStats();
+            browseMemories('all');
+        });
+
+        async function updateStats() {
+            try {
+                const res = await fetch(`${API_BASE}/memory/stats`);
+                const data = await res.json();
+                document.getElementById('total-count').textContent = data.total;
+            } catch (e) {
+                console.log('Backend not running');
+            }
+        }
+
+        async function seedData() {
+            try {
+                const res = await fetch(`${API_BASE}/memory/seed`, { method: 'POST' });
+                const data = await res.json();
+                updateStats();
+                browseMemories(currentTab);
+                alert(`Seeded ${data.seeded} demo memories`);
+            } catch (e) {
+                alert('Error seeding data. Is the backend running?');
+            }
+        }
+
+        async function clearAllMemories() {
+            if (!confirm('Clear all memories? This cannot be undone.')) return;
+            try {
+                await fetch(`${API_BASE}/memory/clear`, { method: 'POST' });
+                updateStats();
+                browseMemories(currentTab);
+            } catch (e) {
+                alert('Error clearing memories');
+            }
+        }
+
+        async function browseMemories(type) {
+            currentTab = type;
+            
+            // Update tabs
+            document.querySelectorAll('.mem-tab').forEach(btn => {
+                const isActive = btn.dataset.tab === type;
+                btn.classList.toggle('bg-primary', isActive);
+                btn.classList.toggle('text-white', isActive);
+                btn.classList.toggle('text-muted', !isActive);
+                btn.classList.toggle('hover:bg-primary/20', !isActive);
+            });
+
+            try {
+                const url = type === 'all' ? `${API_BASE}/memory/browse` : `${API_BASE}/memory/browse?memory_type=${type}`;
+                const res = await fetch(url);
+                const data = await res.json();
+
+                const grid = document.getElementById('memory-grid');
+                const noMem = document.getElementById('no-memories');
+
+                if (data.count === 0) {
+                    grid.innerHTML = '';
+                    noMem.classList.remove('hidden');
+                } else {
+                    noMem.classList.add('hidden');
+                    grid.innerHTML = data.memories.map(mem => `
+                        <div class="memory-card bg-bg border border-border rounded-lg p-4 transition cursor-pointer" onclick="showMemoryDetail('${mem.id}')">
+                            <div class="flex items-center gap-2 mb-3">
+                                <span class="px-2 py-1 text-xs rounded ${getTypeColor(mem.type)}">${mem.type}</span>
+                                <span class="text-xs text-muted">${mem.access_count} accesses</span>
+                            </div>
+                            <p class="text-sm text-text mb-3 line-clamp-3">${escapeHtml(mem.content)}</p>
+                            ${mem.tags.length ? `<div class="flex flex-wrap gap-1">
+                                ${mem.tags.map(t => `<span class="px-2 py-0.5 bg-surface text-xs text-muted rounded">${escapeHtml(t)}</span>`).join('')}
+                            </div>` : ''}
+                        </div>
+                    `).join('');
+                }
+            } catch (e) {
+                console.log('Error loading memories');
+            }
+        }
+
+        function getTypeColor(type) {
+            switch(type) {
+                case 'SHORT_TERM': return 'bg-warning/20 text-warning';
+                case 'LONG_TERM': return 'bg-success/20 text-success';
+                case 'SYSTEM': return 'bg-primary/20 text-primary';
+                default: return 'bg-muted/20 text-muted';
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        async function simulateError() {
+            const task = document.getElementById('task-input').value;
+            const errorMsg = "AttributeError: 'AsyncSession' object has no attribute 'commit'";
+            const attempts = document.getElementById('attempts-input').value;
+
+            // Show error section
+            document.getElementById('error-section').classList.remove('hidden');
+            document.getElementById('error-content').textContent = errorMsg;
+            document.getElementById('response-section').classList.add('hidden');
+
+            // Show loading
+            document.getElementById('loading-section').classList.remove('hidden');
+            document.getElementById('empty-state').classList.add('hidden');
+            document.getElementById('gap-section').classList.add('hidden');
+            document.getElementById('fragments-section').classList.add('hidden');
+            document.getElementById('context-section').classList.add('hidden');
+
+            try {
+                const res = await fetch(`${API_BASE}/memory/augment`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ task, error_message: errorMsg, agent_attempts: attempts })
+                });
+
+                const data = await res.json();
+
+                // Hide loading
+                document.getElementById('loading-section').classList.add('hidden');
+
+                // Show gap analysis
+                document.getElementById('gap-section').classList.remove('hidden');
+                document.getElementById('gap-list').innerHTML = data.gap_analysis.map(gap => `
+                    <li class="flex items-start gap-2">
+                        <span class="text-warning">→</span>
+                        <span class="text-text">${escapeHtml(gap)}</span>
+                    </li>
+                `).join('');
+
+                // Show fragments
+                document.getElementById('fragments-section').classList.remove('hidden');
+                document.getElementById('fragments-list').innerHTML = data.relevant_fragments.map((frag, i) => `
+                    <div class="bg-bg border border-border rounded-lg p-3 slide-in" style="animation-delay: ${i * 100}ms">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="px-2 py-1 text-xs rounded ${getTypeColor(frag.type)}">${frag.type}</span>
+                            <span class="text-xs text-muted">${(frag.score * 100).toFixed(0)}% relevant</span>
+                        </div>
+                        <p class="text-sm text-text mb-2">${escapeHtml(frag.content)}</p>
+                        <div class="w-full bg-border rounded-full h-1.5">
+                            <div class="relevance-bar bg-primary h-1.5 rounded-full" style="width: ${frag.score * 100}%"></div>
+                        </div>
+                    </div>
+                `).join('');
+
+                // Show compressed context
+                document.getElementById('context-section').classList.remove('hidden');
+                document.getElementById('context-content').textContent = data.compressed_context;
+
+                // Show response
+                document.getElementById('response-section').classList.remove('hidden');
+                document.getElementById('response-content').textContent = `Based on retrieved context about SQLAlchemy async sessions, the agent should:
+
+1. Replace session.commit() with await session.commit()
+2. Use async context manager: async with session.begin()
+3. The AsyncSession doesn't have sync commit() method
+
+Fix applied successfully. API is now working correctly with proper async session handling.`;
+
+                updateStats();
+                browseMemories(currentTab);
+
+            } catch (e) {
+                document.getElementById('loading-section').classList.add('hidden');
+                alert('Error calling Memory Manager. Is the backend running on port 8000?');
+            }
+        }
+
+        function showMemoryDetail(id) {
+            alert('Full memory detail view - implementation pending');
+        }
+    </script>
+</body>
+</html>
